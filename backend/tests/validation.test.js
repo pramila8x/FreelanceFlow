@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {clientData,projectData,paymentData,paymentSummary,assertPaymentFits,isDate,money} from '../utils/validation.js';
+const id='507f1f77bcf86cd799439011';
+const project={title:'Website',clientId:id,budgetPaise:100000,startDate:'2026-12-20',deadline:'2026-12-30',status:'In Progress',progress:25};
+test('client validation trims names and normalizes email',()=>assert.deepEqual(clientData({name:' Alice ',email:'ALICE@EXAMPLE.COM'}),{name:'Alice',email:'alice@example.com',company:'',phone:'',notes:''}));
+test('invalid client email and empty names are rejected',()=>{assert.throws(()=>clientData({name:'',email:'bad'}),{status:400});assert.throws(()=>clientData({name:'Alice',email:'bad'}),{status:400});});
+test('project validation and unknown fields',()=>{assert.equal(projectData({...project,admin:true}).admin,undefined);assert.equal(projectData(project).progress,25);});
+test('date checks include invalid calendar days and order',()=>{assert.equal(isDate('2025-02-29'),false);assert.equal(isDate('2024-02-29'),true);assert.throws(()=>projectData({...project,deadline:'2026-12-19'}),{status:400});});
+test('invalid progress and inconsistent completed status rejected',()=>{assert.throws(()=>projectData({...project,progress:101}),{status:400});assert.throws(()=>projectData({...project,status:'Completed'}),{status:400});assert.equal(projectData({...project,status:'Completed',progress:100}).progress,100);});
+test('money is checked as positive integer paise',()=>{for(const value of [-1,0,1.5,'100',Infinity])assert.throws(()=>money(value),{status:400});assert.equal(money(100),100);});
+test('payment input validates date, method and amount',()=>{const data={projectId:id,amountPaise:500,paymentDate:'2026-12-20',method:'UPI'};assert.equal(paymentData(data).amountPaise,500);assert.throws(()=>paymentData({...data,method:'Invalid'}),{status:400});});
+test('partial and full balances calculated correctly',()=>{assert.deepEqual(paymentSummary(10000,3000),{receivedPaise:3000,remainingPaise:7000,paymentStatus:'Partially paid'});assert.equal(paymentSummary(10000,10000).paymentStatus,'Fully paid');assert.equal(paymentSummary(10000,0).paymentStatus,'Unpaid');});
+test('overpayment blocked and exact payment accepted',()=>{assert.throws(()=>assertPaymentFits(10000,9000,1001),{status:409});assert.doesNotThrow(()=>assertPaymentFits(10000,9000,1000));});
