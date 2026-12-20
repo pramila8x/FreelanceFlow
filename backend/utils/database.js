@@ -1,11 +1,11 @@
 import mongoose from 'mongoose';
 import Payment from '../models/Payment.js';
 import { HttpError, paymentSummary, todayLocal } from './validation.js';
-export function checkId(id) {
-  if (!mongoose.isObjectIdOrHexString(id)) throw new HttpError(400, 'Invalid record ID.');
+export function checkId(id, label = 'record') {
+  if (!mongoose.isObjectIdOrHexString(id)) throw new HttpError(400, 'Invalid ' + label + ' ID.');
 }
 export async function requireRecord(Model, id) {
-  checkId(id);
+  checkId(id, Model.modelName.toLowerCase());
   const record = await Model.findById(id);
   if (!record) throw new HttpError(404, Model.modelName + ' not found.');
   return record;

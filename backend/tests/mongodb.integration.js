@@ -27,10 +27,16 @@ test('real DB: full resource lifecycle, relations, balance checks and errors', {
     assert.equal((await call('GET','/projects/'+pid)).data.clientId.name,'Alice Updated');
     assert.equal((await call('DELETE','/clients/'+cid)).status,409);
     const pay={projectId:pid,amountPaise:40000,paymentDate:'2026-12-20',method:'UPI'};
+    const invalidProject=await call('POST','/payments',{...pay,projectId:'not-an-id'});
+    assert.equal(invalidProject.status,400);assert.equal(invalidProject.data.message,'Invalid project ID.');
+    const missingProject=await call('POST','/payments',{...pay,projectId:'507f1f77bcf86cd799439012'});
+    assert.equal(missingProject.status,404);assert.equal(missingProject.data.message,'Project not found.');
     const receipt=await call('POST','/payments',pay);assert.equal(receipt.status,201);const rid=receipt.data._id;
     assert.equal(await Payment.countDocuments({projectId:pid}),1);
     assert.equal((await call('GET','/projects/'+pid)).data.remainingPaise,60000);
-    assert.equal((await call('POST','/payments',{...pay,amountPaise:60001})).status,409);
+    const overpayment=await call('POST','/payments',{...pay,amountPaise:60001});
+    assert.equal(overpayment.status,409);
+    assert.equal(overpayment.data.message,"This payment is greater than the project's remaining balance. Reduce the amount or choose another project.");
     assert.equal((await call('PUT','/projects/'+pid,{...input,budgetPaise:39999})).status,409);
     assert.equal((await call('PUT','/payments/'+rid,{...pay,amountPaise:50000})).status,200);
     // Both simultaneous requests cannot consume the same remaining balance.

@@ -6,11 +6,10 @@ export class HttpError extends Error {
 export function requireObject(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Expected a JSON object.');
 }
-export function text(body, key, max, required = false) {
+export function text(body, key, max, required = false, label = key) {
   const raw = body[key] ?? '';
-  if (typeof raw !== 'string' || raw.trim().length > max || (required && !raw.trim())) {
-    throw new HttpError(400, key + ' must be ' + (required ? 'nonempty ' : '') + 'text (maximum ' + max + ' characters).');
-  }
+  if (typeof raw !== 'string' || raw.trim().length > max) throw new HttpError(400, label + ' must be text with no more than ' + max + ' characters.');
+  if (required && !raw.trim()) throw new HttpError(400, label + ' is required.');
   return raw.trim();
 }
 export function isDate(value) {
@@ -18,13 +17,13 @@ export function isDate(value) {
   const date = new Date(value + 'T00:00:00Z');
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
-export function validDate(body, key) {
-  if (!isDate(body[key])) throw new HttpError(400, key + ' must be a valid YYYY-MM-DD date.');
+export function validDate(body, key, label = key) {
+  if (!isDate(body[key])) throw new HttpError(400, label + ' must be a valid YYYY-MM-DD date.');
   return body[key];
 }
 // Integer paise avoid floating-point rounding errors in payment totals.
 export function money(value, label = 'Amount') {
-  if (!Number.isSafeInteger(value) || value <= 0 || value > 1000000000) throw new HttpError(400, label + ' must be a positive amount (integer paise, max ₹1 crore).');
+  if (!Number.isSafeInteger(value) || value <= 0 || value > 1000000000) throw new HttpError(400, label + ' must be a positive whole number of paise no greater than ₹1 crore.');
   return value;
 }
 export function clientData(body) {
@@ -51,17 +50,17 @@ export function projectData(body) {
 }
 export function paymentData(body) {
   requireObject(body);
-  const projectId = text(body, 'projectId', 24, true);
+  const projectId = text(body, 'projectId', 24, true, 'Project');
   const method = body.method ?? 'Bank transfer';
-  if (!METHODS.includes(method)) throw new HttpError(400, 'Invalid payment method.');
-  return {projectId, amountPaise: money(body.amountPaise), paymentDate: validDate(body, 'paymentDate'), method, notes: text(body, 'notes', 1000)};
+  if (!METHODS.includes(method)) throw new HttpError(400, 'Choose a valid payment method.');
+  return {projectId, amountPaise: money(body.amountPaise, 'Payment amount'), paymentDate: validDate(body, 'paymentDate', 'Payment date'), method, notes: text(body, 'notes', 1000)};
 }
 export function paymentSummary(budgetPaise, receivedPaise) {
   return {receivedPaise, remainingPaise: budgetPaise - receivedPaise,
     paymentStatus: receivedPaise === 0 ? 'Unpaid' : receivedPaise === budgetPaise ? 'Fully paid' : 'Partially paid'};
 }
 export function assertPaymentFits(budget, existing, amount) {
-  if (existing + amount > budget) throw new HttpError(409, 'Payment exceeds the remaining project balance.');
+  if (existing + amount > budget) throw new HttpError(409, "This payment is greater than the project's remaining balance. Reduce the amount or choose another project.");
 }
 export function todayLocal() {
   const d = new Date();
